@@ -1,0 +1,322 @@
+import { useState } from 'react'
+import { AREAS, getAreaCompletion } from '../data/areas.js'
+
+export default function DashboardPage({ storage }) {
+  const { responses, tools } = storage
+  const [analysis, setAnalysis] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(null)
+
+  const totalResponses = Object.values(responses).filter(v => v && v.toString().trim()).length
+  const completedAreas = AREAS.filter(a => getAreaCompletion(a.id, responses) === 100).length
+  const inProgressAreas = AREAS.filter(a => {
+    const pct = getAreaCompletion(a.id, responses)
+    return pct > 0 && pct < 100
+  }).length
+
+  const runAnalysis = async () => {
+    setLoading(true)
+    setError(null)
+
+    let prompt = `Eres un consultor senior de operaciones y herramientas digitales. Analiza las respuestas del diagnóstico interno de NORMO (startup vasca de buzones inteligentes, equipo pequeño en crecimiento, ya usan Figma + Notion en proceso + Teams).
+
+El objetivo es recomendar un stack de herramientas transversal que dé visibilidad entre departamentos y sea ligero de mantener.
+
+Responde SOLO con un objeto JSON válido, sin markdown, sin backticks, sin texto adicional:
+
+{
+  "resumen": "2-3 frases de diagnóstico general directo",
+  "problemas": [
+    {"area": "nombre del area", "puntos": ["problema 1", "problema 2", "problema 3"]}
+  ],
+  "stack": [
+    {"herramienta": "nombre", "areas": ["area1", "area2"], "motivo": "por qué encaja con lo detectado en 1-2 frases", "prioridad": "alta o media", "tipo": "categoria (ej: gestión, comunicación, CRM, etc)"}
+  ],
+  "conclusion": "1-2 frases de acción inmediata recomendada"
+}
+
+RESPUESTAS DEL DIAGNÓSTICO:
+`
+
+    AREAS.forEach(area => {
+      prompt += `\n### ${area.name}\n`
+      const areaTools = tools[area.id] || []
+      if (areaTools.length) prompt += `Herramientas actuales: ${areaTools.join(', ')}\n`
+      area.sections.forEach(s => {
+        s.questions.forEach(q => {
+          if (q.type !== 'tools') {
+            const val = responses[q.id]
+            if (val) prompt += `- ${q.label}\n  → ${val}\n`
+          }
+        })
+      })
+    })
+
+    try {
+      const res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-20250514',
+          max_tokens: 1500,
+          messages: [{ role: 'user', content: prompt }],
+        }),
+      })
+      const data = await res.json()
+      const raw = data.content?.map(i => i.text || '').join('') || ''
+      const clean = raw.replace(/```json|```/g, '').trim()
+      const parsed = JSON.parse(clean)
+      setAnalysis(parsed)
+    } catch (e) {
+      setError('Error al conectar con el motor de análisis. Inténtalo de nuevo.')
+    }
+    setLoading(false)
+  }
+
+  return (
+    <div style={{ maxWidth: '860px', margin: '0 auto', padding: '2rem 1.5rem' }}>
+      <div style={{ marginBottom: '2rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+          <div>
+            <h1 style={{ fontSize: '22px', fontWeight: 700, marginBottom: '4px' }}>Dashboard de diagnóstico</h1>
+            <p style={{ fontSize: '14px', color: 'var(--gray-600)' }}>Análisis agregado · Solo visible para Orygo Studio</p>
+          </div>
+          <div style={{
+            background: 'var(--negro)', color: 'var(--lima)',
+            fontSize: '11px', fontFamily: 'var(--font-mono)',
+            padding: '4px 10px', borderRadius: 'var(--radius-sm)',
+          }}>
+            🔒 Acceso restringido
+          </div>
+        </div>
+      </div>
+
+      <div style={{
+        display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px',
+        marginBottom: '2rem',
+      }}>
+        {[
+          { label: 'Áreas totales', value: AREAS.length },
+          { label: 'Completadas', value: completedAreas },
+          { label: 'En progreso', value: inProgressAreas },
+          { label: 'Respuestas', value: totalResponses },
+        ].map(m => (
+          <div key={m.label} style={{
+            background: 'var(--gray-100)', borderRadius: 'var(--radius-md)',
+            padding: '1rem',
+          }}>
+            <div style={{ fontSize: '12px', color: 'var(--gray-600)', marginBottom: '4px', fontFamily: 'var(--font-mono)' }}>
+              {m.label}
+            </div>
+            <div style={{ fontSize: '28px', fontWeight: 700 }}>{m.value}</div>
+          </div>
+        ))}
+      </div>
+
+      <div style={{ marginBottom: '2rem' }}>
+        <div style={{
+          fontSize: '11px', fontWeight: 600, letterSpacing: '0.8px',
+          textTransform: 'uppercase', color: 'var(--gray-600)',
+          fontFamily: 'var(--font-mono)',
+          marginBottom: '12px',
+        }}>
+          Progreso por área
+        </div>
+        {AREAS.map(area => {
+          const pct = getAreaCompletion(area.id, responses)
+          return (
+            <div key={area.id} style={{
+              display: 'flex', alignItems: 'center', gap: '14px',
+              padding: '10px 0', borderBottom: '1px solid var(--gray-200)',
+            }}>
+              <span style={{ fontSize: '16px', minWidth: '24px' }}>{area.icon}</span>
+              <span style={{ fontSize: '14px', minWidth: '140px', fontWeight: 500 }}>{area.name}</span>
+              <div style={{
+                flex: 1, height: '4px',
+                background: 'var(--gray-200)', borderRadius: '2px',
+              }}>
+                <div style={{
+                  width: `${pct}%`, height: '100%',
+                  borderRadius: '2px',
+                  background: pct === 100 ? '#22c55e' : pct > 0 ? 'var(--lima)' : 'transparent',
+                  transition: 'width 0.4s ease',
+                }} />
+              </div>
+              <span style={{
+                fontSize: '12px', fontFamily: 'var(--font-mono)',
+                color: pct === 100 ? '#22c55e' : 'var(--gray-600)',
+                minWidth: '36px', textAlign: 'right',
+              }}>
+                {pct}%
+              </span>
+            </div>
+          )
+        })}
+      </div>
+
+      <div style={{ textAlign: 'center', margin: '2rem 0' }}>
+        <button
+          onClick={runAnalysis}
+          disabled={loading || totalResponses === 0}
+          style={{
+            padding: '12px 32px',
+            background: loading || totalResponses === 0 ? 'var(--gray-200)' : 'var(--negro)',
+            color: loading || totalResponses === 0 ? 'var(--gray-400)' : 'var(--lima)',
+            border: 'none', borderRadius: 'var(--radius-md)',
+            fontSize: '14px', fontWeight: 600, fontFamily: 'var(--font-mono)',
+            cursor: loading || totalResponses === 0 ? 'not-allowed' : 'pointer',
+            transition: 'all 0.15s',
+          }}
+        >
+          {loading ? 'Analizando...' : analysis ? 'Volver a analizar ↗' : 'Analizar con IA y recomendar stack ↗'}
+        </button>
+        {totalResponses === 0 && (
+          <p style={{ fontSize: '13px', color: 'var(--gray-400)', marginTop: '8px', fontFamily: 'var(--font-mono)' }}>
+            Necesitas respuestas antes de analizar
+          </p>
+        )}
+        {loading && (
+          <p style={{ fontSize: '13px', color: 'var(--gray-600)', marginTop: '8px', fontFamily: 'var(--font-mono)' }}>
+            Procesando respuestas con IA...
+          </p>
+        )}
+      </div>
+
+      {error && (
+        <div style={{
+          background: '#fef2f2', border: '1px solid #fecaca',
+          borderRadius: 'var(--radius-md)', padding: '1rem',
+          fontSize: '14px', color: '#dc2626', marginBottom: '1.5rem',
+        }}>
+          {error}
+        </div>
+      )}
+
+      {analysis && <AnalysisResults data={analysis} />}
+    </div>
+  )
+}
+
+function AnalysisResults({ data }) {
+  return (
+    <div>
+      {data.resumen && (
+        <div style={{
+          background: 'var(--negro)', color: 'var(--white)',
+          borderRadius: 'var(--radius-lg)', padding: '1.5rem',
+          marginBottom: '1.5rem',
+        }}>
+          <div style={{
+            fontSize: '11px', fontWeight: 600, letterSpacing: '0.8px',
+            textTransform: 'uppercase', color: 'var(--lima)',
+            fontFamily: 'var(--font-mono)', marginBottom: '10px',
+          }}>
+            Diagnóstico general
+          </div>
+          <p style={{ fontSize: '15px', lineHeight: 1.7, color: 'var(--gray-200)' }}>{data.resumen}</p>
+          {data.conclusion && (
+            <p style={{
+              fontSize: '13px', color: 'var(--lima)', marginTop: '12px',
+              fontFamily: 'var(--font-mono)', borderTop: '1px solid #333',
+              paddingTop: '12px',
+            }}>
+              → {data.conclusion}
+            </p>
+          )}
+        </div>
+      )}
+
+      {data.problemas?.length > 0 && (
+        <div style={{
+          border: '1px solid var(--gray-200)', borderRadius: 'var(--radius-lg)',
+          padding: '1.5rem', marginBottom: '1.5rem',
+        }}>
+          <div style={{
+            fontSize: '11px', fontWeight: 600, letterSpacing: '0.8px',
+            textTransform: 'uppercase', color: 'var(--gray-600)',
+            fontFamily: 'var(--font-mono)', marginBottom: '16px',
+          }}>
+            Problemas detectados por área
+          </div>
+          {data.problemas.map((p, i) => (
+            <div key={i} style={{ marginBottom: '16px' }}>
+              <div style={{ fontSize: '14px', fontWeight: 600, marginBottom: '8px', color: 'var(--negro)' }}>
+                {p.area}
+              </div>
+              {p.puntos?.map((punto, j) => (
+                <div key={j} style={{
+                  fontSize: '13px', color: 'var(--gray-600)', lineHeight: 1.6,
+                  padding: '4px 0 4px 14px',
+                  borderLeft: '2px solid var(--gray-200)',
+                  marginBottom: '4px',
+                }}>
+                  {punto}
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {data.stack?.length > 0 && (
+        <div>
+          <div style={{
+            fontSize: '11px', fontWeight: 600, letterSpacing: '0.8px',
+            textTransform: 'uppercase', color: 'var(--gray-600)',
+            fontFamily: 'var(--font-mono)', marginBottom: '14px',
+          }}>
+            Stack recomendado
+          </div>
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+            gap: '10px',
+          }}>
+            {data.stack.map((tool, i) => (
+              <div key={i} style={{
+                border: '1px solid var(--gray-200)', borderRadius: 'var(--radius-md)',
+                padding: '1rem', background: 'white',
+              }}>
+                <div style={{
+                  fontSize: '11px', color: 'var(--gray-400)',
+                  fontFamily: 'var(--font-mono)', marginBottom: '4px',
+                  textTransform: 'uppercase', letterSpacing: '0.4px',
+                }}>
+                  {tool.tipo || (tool.areas || []).join(' · ')}
+                </div>
+                <div style={{ fontSize: '16px', fontWeight: 700, marginBottom: '6px' }}>
+                  {tool.herramienta}
+                </div>
+                <div style={{ fontSize: '13px', color: 'var(--gray-600)', lineHeight: 1.5, marginBottom: '10px' }}>
+                  {tool.motivo}
+                </div>
+                <div style={{
+                  display: 'inline-block',
+                  fontSize: '11px', fontFamily: 'var(--font-mono)',
+                  padding: '3px 10px', borderRadius: '999px',
+                  background: tool.prioridad === 'alta' ? '#f0fdf4' : '#fefce8',
+                  color: tool.prioridad === 'alta' ? '#16a34a' : '#ca8a04',
+                }}>
+                  {tool.prioridad === 'alta' ? '↑ Prioridad alta' : '→ Prioridad media'}
+                </div>
+                {tool.areas?.length > 0 && (
+                  <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', marginTop: '8px' }}>
+                    {tool.areas.map(a => (
+                      <span key={a} style={{
+                        fontSize: '11px', fontFamily: 'var(--font-mono)',
+                        padding: '2px 8px', borderRadius: '999px',
+                        background: 'var(--gray-100)', color: 'var(--gray-600)',
+                      }}>
+                        {a}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
