@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { AREAS, getAreaCompletion } from '../data/areas.js'
 
 export default function DashboardPage({ storage }) {
@@ -193,6 +193,291 @@ RESPUESTAS DEL DIAGNÓSTICO:
       )}
 
       {analysis && <AnalysisResults data={analysis} />}
+
+      <SubmissionsPanel />
+    </div>
+  )
+}
+
+function SubmissionsPanel() {
+  const [submissions, setSubmissions] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [editTarget, setEditTarget] = useState(null) // { id, nombre, empresa }
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [saving, setSaving] = useState(false)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const res = await fetch('/api/submissions')
+      const data = await res.json()
+      setSubmissions(Array.isArray(data) ? data : [])
+    } catch {
+      setSubmissions([])
+    }
+    setLoading(false)
+  }, [])
+
+  useEffect(() => { load() }, [load])
+
+  const handleDelete = async () => {
+    setSaving(true)
+    await fetch(`/api/submissions/${deleteTarget}`, { method: 'DELETE' })
+    setDeleteTarget(null)
+    setSaving(false)
+    load()
+  }
+
+  const handleEdit = async () => {
+    if (!editTarget.nombre.trim()) return
+    setSaving(true)
+    await fetch(`/api/submissions/${editTarget.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nombre: editTarget.nombre, empresa: editTarget.empresa }),
+    })
+    setEditTarget(null)
+    setSaving(false)
+    load()
+  }
+
+  const totalFromServer = submissions.length
+
+  return (
+    <div style={{ marginTop: '3rem' }}>
+      <div style={{
+        fontSize: '11px', fontWeight: 600, letterSpacing: '0.8px',
+        textTransform: 'uppercase', color: 'var(--gray-600)',
+        fontFamily: 'var(--font-mono)', marginBottom: '14px',
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+      }}>
+        <span>Participantes ({totalFromServer})</span>
+        <button
+          onClick={load}
+          style={{
+            background: 'none', border: 'none', cursor: 'pointer',
+            fontSize: '11px', fontFamily: 'var(--font-mono)',
+            color: 'var(--gray-400)', padding: '2px 6px',
+          }}
+        >
+          ↻ Actualizar
+        </button>
+      </div>
+
+      {loading ? (
+        <div style={{ fontSize: '13px', color: 'var(--gray-400)', fontFamily: 'var(--font-mono)', padding: '20px 0' }}>
+          Cargando...
+        </div>
+      ) : submissions.length === 0 ? (
+        <div style={{
+          border: '1px dashed var(--gray-200)', borderRadius: 'var(--radius-md)',
+          padding: '2rem', textAlign: 'center',
+          fontSize: '13px', color: 'var(--gray-400)', fontFamily: 'var(--font-mono)',
+        }}>
+          Todavía no hay envíos
+        </div>
+      ) : (
+        <div style={{ border: '1px solid var(--gray-200)', borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
+          {submissions.map((s, i) => {
+            const responses = (() => { try { return JSON.parse(s.responses || '{}') } catch { return {} } })()
+            const tools = (() => { try { return JSON.parse(s.tools || '{}') } catch { return {} } })()
+            const filled = Object.values(responses).filter(v => v?.toString().trim()).length
+            const date = s.createdAt ? new Date(s.createdAt).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
+
+            return (
+              <div
+                key={s.id}
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr auto auto auto',
+                  alignItems: 'center',
+                  gap: '16px',
+                  padding: '14px 16px',
+                  borderBottom: i < submissions.length - 1 ? '1px solid var(--gray-200)' : 'none',
+                  background: 'white',
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: '14px', fontWeight: 600 }}>{s.nombre}</div>
+                  <div style={{ fontSize: '12px', color: 'var(--gray-400)', fontFamily: 'var(--font-mono)' }}>
+                    {s.empresa || '—'} · {filled} resp. · {date}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                  {AREAS.map(area => {
+                    const pct = getAreaCompletion(area.id, responses)
+                    if (pct === 0) return null
+                    return (
+                      <span key={area.id} style={{
+                        fontSize: '10px', fontFamily: 'var(--font-mono)',
+                        padding: '2px 8px', borderRadius: '999px',
+                        background: pct === 100 ? '#f0fdf4' : 'var(--gray-100)',
+                        color: pct === 100 ? '#16a34a' : 'var(--gray-600)',
+                      }}>
+                        {area.icon} {pct}%
+                      </span>
+                    )
+                  })}
+                </div>
+                <button
+                  onClick={() => setEditTarget({ id: s.id, nombre: s.nombre, empresa: s.empresa || '' })}
+                  style={{
+                    padding: '6px 14px', borderRadius: 'var(--radius-sm)',
+                    border: '1px solid var(--gray-200)', background: 'white',
+                    fontSize: '12px', fontFamily: 'var(--font-mono)',
+                    cursor: 'pointer', color: 'var(--negro)',
+                    transition: 'all 0.15s',
+                  }}
+                >
+                  Editar
+                </button>
+                <button
+                  onClick={() => setDeleteTarget(s.id)}
+                  style={{
+                    padding: '6px 14px', borderRadius: 'var(--radius-sm)',
+                    border: '1px solid #fecaca', background: '#fef2f2',
+                    fontSize: '12px', fontFamily: 'var(--font-mono)',
+                    cursor: 'pointer', color: '#dc2626',
+                    transition: 'all 0.15s',
+                  }}
+                >
+                  Eliminar
+                </button>
+              </div>
+            )
+          })}
+        </div>
+      )}
+
+      {/* Edit modal */}
+      {editTarget && (
+        <div style={{
+          position: 'fixed', inset: 0, zIndex: 1000,
+          background: 'rgba(10,10,10,0.6)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          backdropFilter: 'blur(4px)',
+        }}
+          onClick={() => setEditTarget(null)}
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            style={{
+              background: 'white', borderRadius: 'var(--radius-xl)',
+              padding: '32px', width: '360px',
+              boxShadow: '0 20px 60px rgba(0,0,0,0.15)',
+            }}
+          >
+            <h3 style={{ fontSize: '18px', fontWeight: 700, marginBottom: '20px' }}>Editar participante</h3>
+            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--gray-600)', fontFamily: 'var(--font-mono)', marginBottom: '6px', textTransform: 'uppercase' }}>
+              Nombre
+            </label>
+            <input
+              type="text"
+              value={editTarget.nombre}
+              onChange={e => setEditTarget(t => ({ ...t, nombre: e.target.value }))}
+              style={{
+                width: '100%', padding: '10px 14px', marginBottom: '14px',
+                border: '1px solid var(--gray-200)', borderRadius: 'var(--radius-md)',
+                fontSize: '14px', outline: 'none',
+              }}
+            />
+            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--gray-600)', fontFamily: 'var(--font-mono)', marginBottom: '6px', textTransform: 'uppercase' }}>
+              Empresa / Departamento
+            </label>
+            <input
+              type="text"
+              value={editTarget.empresa}
+              onChange={e => setEditTarget(t => ({ ...t, empresa: e.target.value }))}
+              style={{
+                width: '100%', padding: '10px 14px', marginBottom: '24px',
+                border: '1px solid var(--gray-200)', borderRadius: 'var(--radius-md)',
+                fontSize: '14px', outline: 'none',
+              }}
+            />
+            <div style={{ display: 'flex', gap: '10px' }}>
+              <button
+                onClick={handleEdit}
+                disabled={saving || !editTarget.nombre.trim()}
+                style={{
+                  flex: 1, padding: '10px',
+                  background: 'var(--negro)', color: 'var(--lima)',
+                  border: 'none', borderRadius: 'var(--radius-md)',
+                  fontSize: '14px', fontWeight: 600, fontFamily: 'var(--font-mono)',
+                  cursor: saving ? 'wait' : 'pointer',
+                  opacity: saving ? 0.6 : 1,
+                }}
+              >
+                {saving ? 'Guardando...' : 'Guardar'}
+              </button>
+              <button
+                onClick={() => setEditTarget(null)}
+                style={{
+                  padding: '10px 20px',
+                  background: 'white', color: 'var(--gray-600)',
+                  border: '1px solid var(--gray-200)', borderRadius: 'var(--radius-md)',
+                  fontSize: '14px', cursor: 'pointer',
+                }}
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete confirm */}
+      {deleteTarget && (
+        <div style={{
+          position: 'fixed', inset: 0, zIndex: 1000,
+          background: 'rgba(10,10,10,0.6)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          backdropFilter: 'blur(4px)',
+        }}
+          onClick={() => setDeleteTarget(null)}
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            style={{
+              background: 'white', borderRadius: 'var(--radius-xl)',
+              padding: '32px', width: '340px', textAlign: 'center',
+              boxShadow: '0 20px 60px rgba(0,0,0,0.15)',
+            }}
+          >
+            <div style={{ fontSize: '32px', marginBottom: '12px' }}>🗑</div>
+            <h3 style={{ fontSize: '18px', fontWeight: 700, marginBottom: '8px' }}>¿Eliminar participante?</h3>
+            <p style={{ fontSize: '13px', color: 'var(--gray-600)', marginBottom: '24px' }}>
+              Esta acción no se puede deshacer. Se eliminarán todas sus respuestas.
+            </p>
+            <div style={{ display: 'flex', gap: '10px' }}>
+              <button
+                onClick={handleDelete}
+                disabled={saving}
+                style={{
+                  flex: 1, padding: '10px',
+                  background: '#dc2626', color: 'white',
+                  border: 'none', borderRadius: 'var(--radius-md)',
+                  fontSize: '14px', fontWeight: 600,
+                  cursor: saving ? 'wait' : 'pointer',
+                  opacity: saving ? 0.6 : 1,
+                }}
+              >
+                {saving ? 'Eliminando...' : 'Sí, eliminar'}
+              </button>
+              <button
+                onClick={() => setDeleteTarget(null)}
+                style={{
+                  padding: '10px 20px',
+                  background: 'white', color: 'var(--gray-600)',
+                  border: '1px solid var(--gray-200)', borderRadius: 'var(--radius-md)',
+                  fontSize: '14px', cursor: 'pointer',
+                }}
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

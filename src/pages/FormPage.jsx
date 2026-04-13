@@ -156,23 +156,33 @@ function SuccessOverlay({ area, onClose }) {
 
 export default function FormPage({ storage }) {
   const [currentAreaId, setCurrentAreaId] = useState('producto')
-  const [saved, setSaved] = useState(false)
   const [saving, setSaving] = useState(false)
   const [showSuccess, setShowSuccess] = useState(false)
-  const { responses, tools, saveResponse, toggleTool } = storage
+  const { responses, tools, submitter, saveResponse, toggleTool, saveSubmitter } = storage
 
   const area = AREAS.find(a => a.id === currentAreaId)
 
   const handleSave = async () => {
+    if (!submitter.nombre.trim()) {
+      alert('Por favor, introduce tu nombre antes de guardar.')
+      return
+    }
     setSaving(true)
     try {
-      await fetch('/api/notify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ responses, tools, areaName: area?.name }),
-      })
+      await Promise.all([
+        fetch('/api/submissions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nombre: submitter.nombre, empresa: submitter.empresa, responses, tools }),
+        }),
+        fetch('/api/notify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ responses, tools, areaName: area?.name, nombre: submitter.nombre, empresa: submitter.empresa }),
+        }),
+      ])
     } catch {
-      // fail silently — save still works locally
+      // fail silently — UI still confirms
     }
     setSaving(false)
     setShowSuccess(true)
@@ -189,6 +199,8 @@ export default function FormPage({ storage }) {
           Selecciona tu área y responde las preguntas. Tus respuestas se guardan automáticamente y nos ayudan a recomendarte el mejor stack de trabajo.
         </p>
       </div>
+
+      <SubmitterFields submitter={submitter} onChange={saveSubmitter} />
 
       <AreaSelector
         areas={AREAS}
@@ -208,6 +220,56 @@ export default function FormPage({ storage }) {
           saving={saving}
         />
       )}
+    </div>
+  )
+}
+
+function SubmitterFields({ submitter, onChange }) {
+  const inputStyle = {
+    width: '100%', padding: '10px 14px',
+    border: '1px solid var(--gray-200)',
+    borderRadius: 'var(--radius-md)',
+    fontSize: '14px', color: 'var(--negro)',
+    background: 'white', outline: 'none',
+    transition: 'border-color 0.15s',
+    fontFamily: 'var(--font-sans)',
+  }
+  return (
+    <div style={{
+      display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px',
+      marginBottom: '2rem',
+      padding: '16px 20px',
+      background: 'var(--gray-100)',
+      borderRadius: 'var(--radius-md)',
+    }}>
+      <div>
+        <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--gray-600)', fontFamily: 'var(--font-mono)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+          Tu nombre <span style={{ color: 'var(--magenta)' }}>*</span>
+        </label>
+        <input
+          type="text"
+          value={submitter.nombre}
+          onChange={e => onChange(e.target.value, submitter.empresa)}
+          placeholder="Ej: Ana García"
+          style={inputStyle}
+          onFocus={e => e.target.style.borderColor = 'var(--negro)'}
+          onBlur={e => e.target.style.borderColor = 'var(--gray-200)'}
+        />
+      </div>
+      <div>
+        <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--gray-600)', fontFamily: 'var(--font-mono)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+          Empresa / Departamento
+        </label>
+        <input
+          type="text"
+          value={submitter.empresa}
+          onChange={e => onChange(submitter.nombre, e.target.value)}
+          placeholder="Ej: NORMO / Producto"
+          style={inputStyle}
+          onFocus={e => e.target.style.borderColor = 'var(--negro)'}
+          onBlur={e => e.target.style.borderColor = 'var(--gray-200)'}
+        />
+      </div>
     </div>
   )
 }

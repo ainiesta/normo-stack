@@ -5,9 +5,9 @@ const STORAGE_KEY = 'normo_stack_data'
 function loadData() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    return raw ? JSON.parse(raw) : { responses: {}, tools: {} }
+    return raw ? JSON.parse(raw) : { responses: {}, tools: {}, submitter: { nombre: '', empresa: '' } }
   } catch {
-    return { responses: {}, tools: {} }
+    return { responses: {}, tools: {}, submitter: { nombre: '', empresa: '' } }
   }
 }
 
@@ -34,6 +34,14 @@ export function useStorage() {
     })
   }, [])
 
+  const saveSubmitter = useCallback((nombre, empresa) => {
+    setData(prev => {
+      const next = { ...prev, submitter: { nombre, empresa } }
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+      return next
+    })
+  }, [])
+
   const clearArea = useCallback((areaId, area) => {
     setData(prev => {
       const nextResponses = { ...prev.responses }
@@ -46,5 +54,5 @@ export function useStorage() {
     })
   }, [])
 
-  return { responses: data.responses, tools: data.tools, saveResponse, toggleTool, clearArea }
+  return { responses: data.responses, tools: data.tools, submitter: data.submitter || { nombre: '', empresa: '' }, saveResponse, toggleTool, clearArea, saveSubmitter }
 }
