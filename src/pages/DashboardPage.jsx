@@ -202,17 +202,25 @@ RESPUESTAS DEL DIAGNÓSTICO:
 function SubmissionsPanel() {
   const [submissions, setSubmissions] = useState([])
   const [loading, setLoading] = useState(true)
-  const [editTarget, setEditTarget] = useState(null) // { id, nombre, empresa }
+  const [apiError, setApiError] = useState(null)
+  const [editTarget, setEditTarget] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [saving, setSaving] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
+    setApiError(null)
     try {
       const res = await fetch('/api/submissions')
       const data = await res.json()
-      setSubmissions(Array.isArray(data) ? data : [])
-    } catch {
+      if (!res.ok) {
+        setApiError(data?.error || `Error ${res.status}`)
+        setSubmissions([])
+      } else {
+        setSubmissions(Array.isArray(data) ? data : [])
+      }
+    } catch (e) {
+      setApiError('No se pudo conectar con la API')
       setSubmissions([])
     }
     setLoading(false)
@@ -264,11 +272,24 @@ function SubmissionsPanel() {
         </button>
       </div>
 
+      {apiError && (
+        <div style={{
+          background: '#fef2f2', border: '1px solid #fecaca',
+          borderRadius: 'var(--radius-md)', padding: '12px 16px',
+          fontSize: '13px', color: '#dc2626', fontFamily: 'var(--font-mono)',
+          marginBottom: '12px',
+        }}>
+          ⚠ {apiError === 'Redis not configured'
+            ? 'Falta configurar Upstash Redis en las variables de entorno de Vercel.'
+            : apiError}
+        </div>
+      )}
+
       {loading ? (
         <div style={{ fontSize: '13px', color: 'var(--gray-400)', fontFamily: 'var(--font-mono)', padding: '20px 0' }}>
           Cargando...
         </div>
-      ) : submissions.length === 0 ? (
+      ) : submissions.length === 0 && !apiError ? (
         <div style={{
           border: '1px dashed var(--gray-200)', borderRadius: 'var(--radius-md)',
           padding: '2rem', textAlign: 'center',
