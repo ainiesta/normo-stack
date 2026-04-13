@@ -53,22 +53,16 @@ RESPUESTAS DEL DIAGNÓSTICO:
     })
 
     try {
-      const res = await fetch('https://api.anthropic.com/v1/messages', {
+      const res = await fetch('/api/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: 'claude-sonnet-4-20250514',
-          max_tokens: 1500,
-          messages: [{ role: 'user', content: prompt }],
-        }),
+        body: JSON.stringify({ prompt }),
       })
       const data = await res.json()
-      const raw = data.content?.map(i => i.text || '').join('') || ''
-      const clean = raw.replace(/```json|```/g, '').trim()
-      const parsed = JSON.parse(clean)
-      setAnalysis(parsed)
+      if (!res.ok) throw new Error(data?.error || `Error ${res.status}`)
+      setAnalysis(data)
     } catch (e) {
-      setError('Error al conectar con el motor de análisis. Inténtalo de nuevo.')
+      setError(e.message || 'Error al conectar con el motor de análisis. Inténtalo de nuevo.')
     }
     setLoading(false)
   }

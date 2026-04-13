@@ -13,7 +13,7 @@ export default async function handler(req, res) {
 
   const { responses, tools, areaName } = req.body
 
-  if (!process.env.RESEND_API_KEY || !process.env.NOTIFY_EMAIL) {
+  if (!process.env.RESEND_API_KEY || (!process.env.NOTIFY_EMAIL && !process.env.NOTUFY_EMAIL)) {
     return res.status(500).json({ error: 'Missing env vars' })
   }
 
@@ -66,7 +66,7 @@ export default async function handler(req, res) {
   try {
     await resend.emails.send({
       from: 'NORMO Stack <onboarding@resend.dev>',
-      to: process.env.NOTIFY_EMAIL,
+      to: process.env.NOTIFY_EMAIL || process.env.NOTUFY_EMAIL,
       subject: `Nuevo diagnóstico NORMO Stack${areaName ? ` — ${areaName}` : ''}`,
       html,
     })
