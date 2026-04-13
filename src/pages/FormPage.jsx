@@ -4,11 +4,23 @@ import { AREAS, getAreaCompletion } from '../data/areas.js'
 export default function FormPage({ storage }) {
   const [currentAreaId, setCurrentAreaId] = useState('producto')
   const [saved, setSaved] = useState(false)
+  const [saving, setSaving] = useState(false)
   const { responses, tools, saveResponse, toggleTool } = storage
 
   const area = AREAS.find(a => a.id === currentAreaId)
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    setSaving(true)
+    try {
+      await fetch('/api/notify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ responses, tools, areaName: area?.name }),
+      })
+    } catch {
+      // fail silently — save still works locally
+    }
+    setSaving(false)
     setSaved(true)
     setTimeout(() => setSaved(false), 2500)
   }
@@ -40,6 +52,7 @@ export default function FormPage({ storage }) {
           onToggleTool={(tool) => toggleTool(area.id, tool)}
           onSave={handleSave}
           saved={saved}
+          saving={saving}
         />
       )}
     </div>
@@ -91,7 +104,7 @@ function AreaSelector({ areas, currentAreaId, responses, onSelect }) {
   )
 }
 
-function FormArea({ area, responses, tools, onSaveResponse, onToggleTool, onSave, saved }) {
+function FormArea({ area, responses, tools, onSaveResponse, onToggleTool, onSave, saved, saving }) {
   return (
     <div>
       <div style={{ marginBottom: '2rem' }}>
@@ -133,16 +146,19 @@ function FormArea({ area, responses, tools, onSaveResponse, onToggleTool, onSave
       }}>
         <button
           onClick={onSave}
+          disabled={saving}
           style={{
             padding: '10px 24px',
             background: 'var(--negro)', color: 'var(--lima)',
             border: 'none', borderRadius: 'var(--radius-md)',
             fontSize: '14px', fontWeight: 600,
             fontFamily: 'var(--font-mono)',
+            opacity: saving ? 0.6 : 1,
             transition: 'opacity 0.15s',
+            cursor: saving ? 'wait' : 'pointer',
           }}
         >
-          Guardar respuestas
+          {saving ? 'Enviando...' : 'Guardar respuestas'}
         </button>
         {saved && (
           <span style={{
