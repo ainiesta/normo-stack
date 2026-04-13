@@ -1,10 +1,164 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { AREAS, getAreaCompletion } from '../data/areas.js'
+
+const CONFETTI_COLORS = ['#C0FF00', '#FF006E', '#00BBFA', '#8338EB', '#FFD600']
+
+function Confetti() {
+  const pieces = Array.from({ length: 22 }, (_, i) => i)
+  return (
+    <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none', borderRadius: 'inherit' }}>
+      {pieces.map(i => {
+        const color = CONFETTI_COLORS[i % CONFETTI_COLORS.length]
+        const left = 10 + (i * 4.1) % 80
+        const delay = (i * 0.07).toFixed(2)
+        const size = 6 + (i % 4) * 3
+        const isRect = i % 3 !== 0
+        return (
+          <div key={i} style={{
+            position: 'absolute',
+            top: '38%',
+            left: `${left}%`,
+            width: isRect ? `${size}px` : `${size}px`,
+            height: isRect ? `${size * 0.5}px` : `${size}px`,
+            borderRadius: isRect ? '2px' : '50%',
+            background: color,
+            animation: `confetti-fall ${0.7 + (i % 5) * 0.15}s ease-in forwards`,
+            animationDelay: `${delay}s`,
+            opacity: 0,
+          }} />
+        )
+      })}
+    </div>
+  )
+}
+
+function SuccessOverlay({ area, onClose }) {
+  const [visible, setVisible] = useState(true)
+
+  useEffect(() => {
+    const t = setTimeout(() => setVisible(false), 4200)
+    return () => clearTimeout(t)
+  }, [])
+
+  useEffect(() => {
+    if (!visible) {
+      const t = setTimeout(onClose, 350)
+      return () => clearTimeout(t)
+    }
+  }, [visible, onClose])
+
+  return (
+    <div
+      onClick={() => setVisible(false)}
+      style={{
+        position: 'fixed', inset: 0, zIndex: 1000,
+        background: 'rgba(10,10,10,0.72)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        animation: `overlay-in 0.25s ease`,
+        opacity: visible ? 1 : 0,
+        transition: 'opacity 0.3s ease',
+        backdropFilter: 'blur(4px)',
+      }}
+    >
+      <div
+        onClick={e => e.stopPropagation()}
+        style={{
+          position: 'relative',
+          background: 'var(--negro)',
+          borderRadius: 'var(--radius-xl)',
+          padding: '48px 40px 40px',
+          width: '340px',
+          textAlign: 'center',
+          animation: 'card-in 0.35s cubic-bezier(0.34,1.56,0.64,1)',
+          overflow: 'hidden',
+        }}
+      >
+        <Confetti />
+
+        {/* Pulse ring */}
+        <div style={{
+          position: 'absolute',
+          top: '72px', left: '50%', transform: 'translateX(-50%)',
+          width: '72px', height: '72px',
+          borderRadius: '50%',
+          border: '2px solid var(--lima)',
+          animation: 'pulse-ring 1s ease-out 0.4s infinite',
+          pointerEvents: 'none',
+        }} />
+
+        {/* Circle + check */}
+        <div style={{
+          width: '72px', height: '72px',
+          borderRadius: '50%',
+          background: 'var(--lima)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          margin: '0 auto 24px',
+          animation: 'circle-pop 0.45s cubic-bezier(0.34,1.56,0.64,1) 0.1s both',
+          position: 'relative', zIndex: 1,
+        }}>
+          <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+            <polyline
+              points="6,17 13,24 26,10"
+              stroke="#1F1F1F"
+              strokeWidth="3.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeDasharray="80"
+              strokeDashoffset="80"
+              style={{ animation: 'check-draw 0.4s ease 0.5s forwards' }}
+            />
+          </svg>
+        </div>
+
+        <h2 style={{
+          color: 'var(--white)', fontSize: '22px', fontWeight: 700,
+          marginBottom: '8px', lineHeight: 1.2,
+          animation: 'tag-in 0.4s ease 0.5s both',
+          position: 'relative', zIndex: 1,
+        }}>
+          Respuestas guardadas
+        </h2>
+
+        <p style={{
+          color: 'var(--gray-400)', fontSize: '13px', lineHeight: 1.6,
+          marginBottom: '28px',
+          animation: 'tag-in 0.4s ease 0.6s both',
+          position: 'relative', zIndex: 1,
+        }}>
+          Gracias por completar el área de<br />
+          <span style={{ color: area?.color || 'var(--lima)', fontWeight: 600 }}>
+            {area?.icon} {area?.name}
+          </span>
+          . Nuestro equipo revisará tus respuestas.
+        </p>
+
+        <button
+          onClick={() => setVisible(false)}
+          style={{
+            width: '100%', padding: '12px',
+            background: 'var(--lima)', color: 'var(--negro)',
+            border: 'none', borderRadius: 'var(--radius-md)',
+            fontSize: '14px', fontWeight: 700,
+            fontFamily: 'var(--font-mono)',
+            animation: 'tag-in 0.4s ease 0.7s both',
+            position: 'relative', zIndex: 1,
+            transition: 'opacity 0.15s',
+          }}
+          onMouseEnter={e => e.target.style.opacity = '0.85'}
+          onMouseLeave={e => e.target.style.opacity = '1'}
+        >
+          Continuar
+        </button>
+      </div>
+    </div>
+  )
+}
 
 export default function FormPage({ storage }) {
   const [currentAreaId, setCurrentAreaId] = useState('producto')
   const [saved, setSaved] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [showSuccess, setShowSuccess] = useState(false)
   const { responses, tools, saveResponse, toggleTool } = storage
 
   const area = AREAS.find(a => a.id === currentAreaId)
@@ -21,12 +175,12 @@ export default function FormPage({ storage }) {
       // fail silently — save still works locally
     }
     setSaving(false)
-    setSaved(true)
-    setTimeout(() => setSaved(false), 2500)
+    setShowSuccess(true)
   }
 
   return (
     <div style={{ maxWidth: '860px', margin: '0 auto', padding: '2rem 1.5rem' }}>
+      {showSuccess && <SuccessOverlay area={area} onClose={() => setShowSuccess(false)} />}
       <div style={{ marginBottom: '2rem' }}>
         <h1 style={{ fontSize: '22px', fontWeight: 700, marginBottom: '6px' }}>
           Diagnóstico de herramientas
@@ -51,7 +205,6 @@ export default function FormPage({ storage }) {
           onSaveResponse={saveResponse}
           onToggleTool={(tool) => toggleTool(area.id, tool)}
           onSave={handleSave}
-          saved={saved}
           saving={saving}
         />
       )}
@@ -104,7 +257,7 @@ function AreaSelector({ areas, currentAreaId, responses, onSelect }) {
   )
 }
 
-function FormArea({ area, responses, tools, onSaveResponse, onToggleTool, onSave, saved, saving }) {
+function FormArea({ area, responses, tools, onSaveResponse, onToggleTool, onSave, saving }) {
   return (
     <div>
       <div style={{ marginBottom: '2rem' }}>
@@ -160,15 +313,6 @@ function FormArea({ area, responses, tools, onSaveResponse, onToggleTool, onSave
         >
           {saving ? 'Enviando...' : 'Guardar respuestas'}
         </button>
-        {saved && (
-          <span style={{
-            fontSize: '13px', color: '#22c55e',
-            background: '#f0fdf4', padding: '4px 12px',
-            borderRadius: '999px', fontFamily: 'var(--font-mono)',
-          }}>
-            ✓ Guardado
-          </span>
-        )}
       </div>
     </div>
   )
